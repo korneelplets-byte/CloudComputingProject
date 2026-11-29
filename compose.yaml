@@ -86,6 +86,9 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      # De eerste start (setup van org/bucket/token) duurt langer
+      start_period: 60s
+      start_interval: 2s
 
 volumes:
   mosquitto_data:

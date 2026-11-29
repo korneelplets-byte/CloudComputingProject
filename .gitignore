@@ -6,6 +6,9 @@ node-red-data/node_modules/
 node-red-data/.npm/
 node-red-data/.config*.json*
 node-red-data/.flows.json.backup
+node-red-data/.flows_cred.json.backup
+node-red-data/flows_cred.json
+node-red-data/lib/
 
 # Python cache
 __pycache__/

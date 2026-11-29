@@ -17,18 +17,21 @@ services:
       INFLUX_BUCKET: ${INFLUX_BUCKET}
       INFLUX_TOKEN: ${INFLUX_TOKEN}
     depends_on:
-      - mosquitto
-      - influxdb
+      mosquitto:
+        condition: service_healthy
+      influxdb:
+        condition: service_healthy
     volumes:
       - ./node-red-data:/data
-    # Installeert het dashboard in /data als het er nog niet is (enkel bij een
-    # leeg volume, vraagt dan internet), en start daarna Node-RED zoals normaal.
+    # Installeert de nodes uit node-red-data/package-lock.json als ze er nog
+    # niet zijn (enkel bij een verse clone, vraagt dan internet), en start
+    # daarna Node-RED zoals normaal.
     entrypoint:
       - /bin/bash
       - -c
       - |
         if [ ! -d /data/node_modules/@flowfuse/node-red-dashboard ]; then
-          (cd /data && npm install --no-audit --no-fund --no-update-notifier @flowfuse/node-red-dashboard)
+          (cd /data && npm ci --no-audit --no-fund --no-update-notifier)
         fi
         exec ./entrypoint.sh
 
@@ -38,14 +41,19 @@ services:
     volumes:
       - ./mosquitto/config:/mosquitto/config
       - mosquitto_data:/mosquitto/data
-      - mosquitto_log:/mosquitto/log
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "3"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   python-sensor:
     image: python:3.12-slim
     restart: unless-stopped
     working_dir: /app
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
     environment:
       TZ: Europe/Brussels
       MQTT_BROKER: mosquitto
@@ -54,7 +62,7 @@ services:
     volumes:
       - ./sensor:/app
     command: >
-      sh -c "pip install --no-cache-dir paho-mqtt && python -u sensor.py"
+      sh -c "pip install --no-cache-dir -q -r requirements.txt && exec python -u sensor.py"
 
   influxdb:
     image: influxdb:2
@@ -73,9 +81,13 @@ services:
     volumes:
       - influxdb_data:/var/lib/influxdb2
       - influxdb_config:/etc/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   mosquitto_data:
-  mosquitto_log:
   influxdb_data:
   influxdb_config:

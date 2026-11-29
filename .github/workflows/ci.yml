@@ -67,7 +67,7 @@ jobs:
             aantal=$(docker compose exec -T influxdb influx query \
               --org "$INFLUX_ORG" --token "$INFLUX_TOKEN" --raw \
               "from(bucket:\"$INFLUX_BUCKET\") |> range(start:-5m) |> filter(fn:(r)=>r._measurement==\"meting\") |> group() |> count()" \
-              | grep -oE ',[0-9]+,?$' | tr -d ',' | head -1)
+              | tr -d '\r' | grep -oE ',[0-9]+$' | tr -d ',' | head -1)
             if [ "${aantal:-0}" -gt 0 ]; then
               echo "$aantal waarden opgeslagen in InfluxDB"
               exit 0

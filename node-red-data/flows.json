@@ -91,7 +91,8 @@
         "wires": [
             [
                 "212cb8d3a9777ac3",
-                "fn_split"
+                "fn_split",
+                "fn_influx"
             ]
         ]
     },
@@ -557,6 +558,68 @@
         "interpolation": "linear",
         "x": 1010,
         "y": 440,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "fn_influx",
+        "type": "function",
+        "z": "f6f2187d.f17ca8",
+        "name": "Naar InfluxDB",
+        "func": "// Zet de meting om naar InfluxDB line protocol en schrijft ze weg via de\n// HTTP-API. Waarden die de controle als fout markeerde (geen getal) slaan\n// we niet op. Verbindingsgegevens komen uit de omgevingsvariabelen (.env).\nconst velden = [];\nfor (const [key, waarde] of Object.entries(msg.payload)) {\n    if (typeof waarde === 'number') {\n        velden.push(key + '=' + waarde);\n    }\n}\nif (velden.length === 0) {\n    return null;\n}\n\nconst org = encodeURIComponent(env.get('INFLUX_ORG'));\nconst bucket = encodeURIComponent(env.get('INFLUX_BUCKET'));\nconst tijd = Math.floor(Date.now() / 1000);\n\nmsg.method = 'POST';\nmsg.url = env.get('INFLUX_URL') + '/api/v2/write?org=' + org + '&bucket=' + bucket + '&precision=s';\nmsg.headers = {\n    'Authorization': 'Token ' + env.get('INFLUX_TOKEN'),\n    'Content-Type': 'text/plain; charset=utf-8'\n};\nmsg.payload = 'meting,ruimte=ruimte1 ' + velden.join(',') + ' ' + tijd;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 700,
+        "y": 480,
+        "wires": [
+            [
+                "http_influx"
+            ]
+        ]
+    },
+    {
+        "id": "http_influx",
+        "type": "http request",
+        "z": "f6f2187d.f17ca8",
+        "name": "InfluxDB write",
+        "method": "use",
+        "ret": "txt",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 910,
+        "y": 480,
+        "wires": [
+            [
+                "fn_influx_status"
+            ]
+        ]
+    },
+    {
+        "id": "fn_influx_status",
+        "type": "function",
+        "z": "f6f2187d.f17ca8",
+        "name": "Controle opslag",
+        "func": "// InfluxDB antwoordt 204 als het wegschrijven gelukt is\nif (msg.statusCode === 204) {\n    node.status({ fill: 'green', shape: 'dot', text: 'opgeslagen ' + new Date().toLocaleTimeString('nl-BE') });\n    return null;\n}\nnode.status({ fill: 'red', shape: 'ring', text: 'fout ' + msg.statusCode });\nnode.warn('InfluxDB fout ' + msg.statusCode + ': ' + JSON.stringify(msg.payload));\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1110,
+        "y": 480,
         "wires": [
             []
         ]

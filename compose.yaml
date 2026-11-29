@@ -1,5 +1,7 @@
-# Starten:  docker compose up -d
-# Node-RED: http://localhost:1881
+# Eerste keer:  cp .env.example .env   (en eigen wachtwoord/token invullen)
+# Starten:      docker compose up -d
+# Node-RED:     http://127.0.0.1:1881   Dashboard: http://127.0.0.1:1881/dashboard
+# InfluxDB:     http://127.0.0.1:8086
 
 services:
   node-red:
@@ -10,6 +12,13 @@ services:
       - "127.0.0.1:1881:1880"
     environment:
       TZ: Europe/Brussels
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_ORG: ${INFLUX_ORG}
+      INFLUX_BUCKET: ${INFLUX_BUCKET}
+      INFLUX_TOKEN: ${INFLUX_TOKEN}
+    depends_on:
+      - mosquitto
+      - influxdb
     volumes:
       - ./node-red-data:/data
     # Installeert het dashboard in /data als het er nog niet is (enkel bij een
@@ -47,6 +56,26 @@ services:
     command: >
       sh -c "pip install --no-cache-dir paho-mqtt && python -u sensor.py"
 
+  influxdb:
+    image: influxdb:2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8086:8086"
+    environment:
+      TZ: Europe/Brussels
+      # Enkel gebruikt bij de eerste start met een leeg volume
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_USER}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN}
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+      - influxdb_config:/etc/influxdb2
+
 volumes:
   mosquitto_data:
   mosquitto_log:
+  influxdb_data:
+  influxdb_config:

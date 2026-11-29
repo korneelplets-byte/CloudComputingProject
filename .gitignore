@@ -1,6 +1,9 @@
-cat << 'EOF' >> .gitignore
+# Geheimen (zie .env.example)
+.env
+
 # Node-RED packages en lokale runtime-instellingen
 node-red-data/node_modules/
+node-red-data/.npm/
 node-red-data/.config*.json*
 node-red-data/.flows.json.backup
 
@@ -12,4 +15,3 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .vscode/
-EOF

@@ -41,6 +41,10 @@ jobs:
           sed -i "s/^INFLUX_PASSWORD=.*/INFLUX_PASSWORD=ci-wachtwoord-123/" .env
           sed -i "s/^INFLUX_TOKEN=.*/INFLUX_TOKEN=$INFLUX_TOKEN/" .env
 
+      - name: node-red-data schrijfbaar maken voor Node-RED
+        # Node-RED draait in de container als UID 1000, de runner als UID 1001
+        run: sudo chown -R 1000:1000 node-red-data
+
       - name: Stack starten
         run: docker compose up -d
 

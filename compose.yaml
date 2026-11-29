@@ -1,4 +1,6 @@
 # Eerste keer:  cp .env.example .env   (en eigen wachtwoord/token invullen)
+#               Op Linux (bv. de Debian-VM) ook: sudo chown -R 1000:1000 node-red-data
+#               (Node-RED draait in de container als UID 1000 en moet daar kunnen schrijven)
 # Starten:      docker compose up -d
 # Node-RED:     http://127.0.0.1:1881   Dashboard: http://127.0.0.1:1881/dashboard
 # InfluxDB:     http://127.0.0.1:8086

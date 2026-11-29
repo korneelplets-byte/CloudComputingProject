@@ -38,7 +38,7 @@ services:
       - -c
       - |
         chown -R 1000:1000 /data 2>/dev/null || true
-        exec setpriv --reuid=1000 --regid=1000 --clear-groups /bin/bash -c '
+        exec su node-red -s /bin/bash -c '
           if [ ! -d /data/node_modules/@flowfuse/node-red-dashboard ]; then
             (cd /data && npm ci --no-audit --no-fund --no-update-notifier)
           fi

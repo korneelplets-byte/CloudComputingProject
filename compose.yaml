@@ -27,6 +27,14 @@ services:
         condition: service_healthy
     volumes:
       - ./node-red-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "node /healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # Bij een verse clone installeert npm eerst het dashboard (~1 min)
+      start_period: 180s
+      start_interval: 5s
     # Start als root enkel om node-red-data eigendom te maken van de
     # node-red gebruiker (UID 1000). Op Linux hoort een geclonede map anders
     # bij de gebruiker die clonede en kan Node-RED er niet in schrijven.

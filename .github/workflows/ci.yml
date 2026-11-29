@@ -14,9 +14,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: .env aanmaken uit .env.example
-        run: cp .env.example .env
-
       - name: compose.yaml valideren
         run: docker compose config --quiet
 
@@ -27,23 +24,13 @@ jobs:
         run: python3 -m py_compile sensor/sensor.py
 
   integratie:
-    name: Volledige stack testen
+    name: Volledige stack testen (zoals de prof)
     needs: checks
     runs-on: ubuntu-latest
-    env:
-      INFLUX_TOKEN: ci-test-token-0123456789abcdef
     steps:
+      # Bewust geen .env en geen andere voorbereiding: enkel clonen en
+      # starten, net zoals de prof het doet.
       - uses: actions/checkout@v5
-
-      - name: .env aanmaken met testwaarden
-        run: |
-          cp .env.example .env
-          sed -i "s/^INFLUX_PASSWORD=.*/INFLUX_PASSWORD=ci-wachtwoord-123/" .env
-          sed -i "s/^INFLUX_TOKEN=.*/INFLUX_TOKEN=$INFLUX_TOKEN/" .env
-
-      - name: node-red-data schrijfbaar maken voor Node-RED
-        # Node-RED draait in de container als UID 1000, de runner als UID 1001
-        run: sudo chown -R 1000:1000 node-red-data
 
       - name: Stack starten
         run: docker compose up -d
@@ -61,12 +48,12 @@ jobs:
           exit 1
 
       - name: Controleren dat metingen in InfluxDB komen
+        # De influx CLI in de container is bij de setup al ingesteld met
+        # org en token, dus geen geheimen nodig in de workflow.
         run: |
-          source .env
           for i in $(seq 1 12); do
-            aantal=$(docker compose exec -T influxdb influx query \
-              --org "$INFLUX_ORG" --token "$INFLUX_TOKEN" --raw \
-              "from(bucket:\"$INFLUX_BUCKET\") |> range(start:-5m) |> filter(fn:(r)=>r._measurement==\"meting\") |> group() |> count()" \
+            aantal=$(docker compose exec -T influxdb influx query --raw \
+              'from(bucket:"sensordata") |> range(start:-5m) |> filter(fn:(r)=>r._measurement=="meting") |> group() |> count()' \
               | tr -d '\r' | grep -oE ',[0-9]+$' | tr -d ',' | head -1)
             if [ "${aantal:-0}" -gt 0 ]; then
               echo "$aantal waarden opgeslagen in InfluxDB"

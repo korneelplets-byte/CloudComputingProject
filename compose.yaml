@@ -1,9 +1,10 @@
-# Eerste keer:  cp .env.example .env   (en eigen wachtwoord/token invullen)
-#               Op Linux (bv. de Debian-VM) ook: sudo chown -R 1000:1000 node-red-data
-#               (Node-RED draait in de container als UID 1000 en moet daar kunnen schrijven)
 # Starten:      docker compose up -d
+#               (werkt meteen; de eerste start duurt ~1 min en vraagt internet)
 # Node-RED:     http://127.0.0.1:1881   Dashboard: http://127.0.0.1:1881/dashboard
-# InfluxDB:     http://127.0.0.1:8086
+# InfluxDB:     http://127.0.0.1:8086   (admin / pdp-wachtwoord)
+#
+# Eigen wachtwoord/token? Kopieer .env.example naar .env en pas aan. Zonder
+# .env gelden de standaardwaarden hieronder (enkel bereikbaar via 127.0.0.1).
 
 services:
   node-red:
@@ -15,9 +16,10 @@ services:
     environment:
       TZ: Europe/Brussels
       INFLUX_URL: http://influxdb:8086
-      INFLUX_ORG: ${INFLUX_ORG}
-      INFLUX_BUCKET: ${INFLUX_BUCKET}
-      INFLUX_TOKEN: ${INFLUX_TOKEN}
+      INFLUX_ORG: ${INFLUX_ORG:-pdp}
+      INFLUX_BUCKET: ${INFLUX_BUCKET:-sensordata}
+      INFLUX_TOKEN: ${INFLUX_TOKEN:-pdp-demo-token-0123456789abcdef}
+      HOME: /usr/src/node-red
     depends_on:
       mosquitto:
         condition: service_healthy
@@ -25,17 +27,22 @@ services:
         condition: service_healthy
     volumes:
       - ./node-red-data:/data
-    # Installeert de nodes uit node-red-data/package-lock.json als ze er nog
-    # niet zijn (enkel bij een verse clone, vraagt dan internet), en start
-    # daarna Node-RED zoals normaal.
+    # Start als root enkel om node-red-data eigendom te maken van de
+    # node-red gebruiker (UID 1000). Op Linux hoort een geclonede map anders
+    # bij de gebruiker die clonede en kan Node-RED er niet in schrijven.
+    # Daarna verder als node-red: nodes uit package-lock.json installeren als
+    # ze er nog niet zijn (verse clone) en Node-RED starten.
+    user: "0:0"
     entrypoint:
       - /bin/bash
       - -c
       - |
-        if [ ! -d /data/node_modules/@flowfuse/node-red-dashboard ]; then
-          (cd /data && npm ci --no-audit --no-fund --no-update-notifier)
-        fi
-        exec ./entrypoint.sh
+        chown -R 1000:1000 /data 2>/dev/null || true
+        exec setpriv --reuid=1000 --regid=1000 --clear-groups /bin/bash -c '
+          if [ ! -d /data/node_modules/@flowfuse/node-red-dashboard ]; then
+            (cd /data && npm ci --no-audit --no-fund --no-update-notifier)
+          fi
+          exec ./entrypoint.sh'
 
   mosquitto:
     image: eclipse-mosquitto:2
@@ -75,11 +82,11 @@ services:
       TZ: Europe/Brussels
       # Enkel gebruikt bij de eerste start met een leeg volume
       DOCKER_INFLUXDB_INIT_MODE: setup
-      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_USER}
-      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD}
-      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG}
-      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET}
-      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN}
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_USER:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD:-pdp-wachtwoord}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG:-pdp}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET:-sensordata}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN:-pdp-demo-token-0123456789abcdef}
     volumes:
       - influxdb_data:/var/lib/influxdb2
       - influxdb_config:/etc/influxdb2

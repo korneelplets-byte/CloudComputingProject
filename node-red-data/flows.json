@@ -2,14 +2,14 @@
     {
         "id": "f6f2187d.f17ca8",
         "type": "tab",
-        "label": "Flow 1",
+        "label": "Sensor ruimte 1",
         "disabled": false,
         "info": ""
     },
     {
         "id": "44921a34bcb4371c",
         "type": "mqtt-broker",
-        "name": "",
+        "name": "Mosquitto",
         "broker": "mosquitto",
         "port": 1883,
         "clientid": "",
@@ -38,20 +38,10 @@
         "sessionExpiry": ""
     },
     {
-        "id": "3cc11d24.ff01a2",
-        "type": "comment",
-        "z": "f6f2187d.f17ca8",
-        "name": "WARNING: please check you have started this container with a volume that is mounted to /data\\n otherwise any flow changes are lost when you redeploy or upgrade the container\\n (e.g. upgrade to a more recent node-red docker image).\\n  If you are using named volumes you can ignore this warning.\\n Double click or see info side panel to learn how to start Node-RED in Docker to save your work",
-        "info": "\nTo start docker with a bind mount volume (-v option), for example:\n\n```\ndocker run -it -p 1880:1880 -v /home/user/node_red_data:/data --name mynodered nodered/node-red\n```\n\nwhere `/home/user/node_red_data` is a directory on your host machine where you want to store your flows.\n\nIf you do not do this then you can experiment and redploy flows, but if you restart or upgrade the container the flows will be disconnected and lost. \n\nThey will still exist in a hidden data volume, which can be recovered using standard docker techniques, but that is much more complex than just starting with a named volume as described above.",
-        "x": 350,
-        "y": 80,
-        "wires": []
-    },
-    {
         "id": "6a1994f4decddf39",
         "type": "mqtt in",
         "z": "f6f2187d.f17ca8",
-        "name": "",
+        "name": "sensors/ruimte1",
         "topic": "sensors/ruimte1",
         "qos": "2",
         "datatype": "json",
@@ -81,14 +71,14 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 700,
-        "y": 300,
+        "y": 200,
         "wires": []
     },
     {
         "id": "d3ce7d3885b1c4c6",
         "type": "function",
         "z": "f6f2187d.f17ca8",
-        "name": "function 1",
+        "name": "Controle sensorwaarden",
         "func": "if (msg.payload.temperatuur >= 26) {\n    msg.payload.temperatuur = \"foute sensorwaarde\";\n}\nif (msg.payload.luchtvochtigheid >= 75) {\n    msg.payload.luchtvochtigheid = \"foute sensorwaarde\";\n}\nif (msg.payload.co2 >= 1200) {\n    msg.payload.co2 = \"foute sensorwaarde\";\n}\nreturn msg;",
         "outputs": 1,
         "timeout": 0,
@@ -96,12 +86,479 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 420,
+        "x": 450,
         "y": 300,
         "wires": [
             [
-                "212cb8d3a9777ac3"
+                "212cb8d3a9777ac3",
+                "fn_split"
             ]
+        ]
+    },
+    {
+        "id": "fn_split",
+        "type": "function",
+        "z": "f6f2187d.f17ca8",
+        "name": "Splits per meetwaarde",
+        "func": "// Eén bericht per meetwaarde. Waarden die de controle als fout markeerde\n// (geen getal) gaan niet naar het dashboard, enkel als waarschuwing.\nconst metingen = [\n    ['temperatuur', 'Temperatuur'],\n    ['luchtvochtigheid', 'Luchtvochtigheid'],\n    ['co2', 'CO2']\n];\nreturn metingen.map(([key, label]) => {\n    const waarde = msg.payload[key];\n    if (typeof waarde !== 'number') {\n        node.warn(label + ': ' + waarde);\n        return null;\n    }\n    return { payload: waarde, topic: label };\n});",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 720,
+        "y": 360,
+        "wires": [
+            [
+                "gauge_temp",
+                "chart_temp"
+            ],
+            [
+                "gauge_hum",
+                "chart_hum"
+            ],
+            [
+                "gauge_co2",
+                "chart_co2"
+            ]
+        ]
+    },
+    {
+        "id": "ui_base",
+        "type": "ui-base",
+        "name": "Sensor Dashboard",
+        "path": "/dashboard",
+        "appIcon": "",
+        "includeClientData": true,
+        "acceptsClientConfig": [
+            "ui-notification",
+            "ui-control"
+        ],
+        "showPathInSidebar": false,
+        "headerContent": "page",
+        "navigationStyle": "default",
+        "titleBarStyle": "default",
+        "showReconnectNotification": true,
+        "notificationDisplayTime": 1,
+        "showDisconnectNotification": true,
+        "allowInstall": false
+    },
+    {
+        "id": "ui_theme",
+        "type": "ui-theme",
+        "name": "Standaard",
+        "colors": {
+            "surface": "#ffffff",
+            "primary": "#0094CE",
+            "bgPage": "#eeeeee",
+            "groupBg": "#ffffff",
+            "groupOutline": "#cccccc"
+        },
+        "sizes": {
+            "density": "default",
+            "pagePadding": "12px",
+            "groupGap": "12px",
+            "groupBorderRadius": "4px",
+            "widgetGap": "12px"
+        }
+    },
+    {
+        "id": "ui_page",
+        "type": "ui-page",
+        "name": "Ruimte 1",
+        "ui": "ui_base",
+        "path": "/ruimte1",
+        "icon": "home",
+        "layout": "grid",
+        "theme": "ui_theme",
+        "breakpoints": [
+            {
+                "name": "Default",
+                "px": 0,
+                "cols": 3
+            },
+            {
+                "name": "Tablet",
+                "px": 576,
+                "cols": 6
+            },
+            {
+                "name": "Small Desktop",
+                "px": 768,
+                "cols": 9
+            },
+            {
+                "name": "Desktop",
+                "px": 1024,
+                "cols": 12
+            }
+        ],
+        "order": 1,
+        "className": "",
+        "visible": "true",
+        "disabled": "false"
+    },
+    {
+        "id": "grp_temp",
+        "type": "ui-group",
+        "name": "Temperatuur",
+        "page": "ui_page",
+        "width": 4,
+        "height": 1,
+        "order": 1,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default"
+    },
+    {
+        "id": "gauge_temp",
+        "type": "ui-gauge",
+        "z": "f6f2187d.f17ca8",
+        "name": "Temperatuur",
+        "group": "grp_temp",
+        "order": 1,
+        "width": 4,
+        "height": 3,
+        "gtype": "gauge-34",
+        "gstyle": "rounded",
+        "title": "Temperatuur",
+        "units": "°C",
+        "icon": "",
+        "prefix": "",
+        "suffix": "",
+        "segments": [
+            {
+                "from": "10",
+                "color": "#2196f3"
+            },
+            {
+                "from": "18",
+                "color": "#4caf50"
+            },
+            {
+                "from": "24",
+                "color": "#ff9800"
+            },
+            {
+                "from": "26",
+                "color": "#f44336"
+            }
+        ],
+        "min": 10,
+        "max": 35,
+        "sizeThickness": 16,
+        "sizeGap": 4,
+        "sizeKeyThickness": 8,
+        "styleRounded": true,
+        "styleGlow": false,
+        "className": "",
+        "x": 1000,
+        "y": 160,
+        "wires": []
+    },
+    {
+        "id": "chart_temp",
+        "type": "ui-chart",
+        "z": "f6f2187d.f17ca8",
+        "group": "grp_temp",
+        "name": "Temperatuur verloop",
+        "label": "Laatste uur",
+        "order": 2,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "°C",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "",
+        "ymax": "",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "circle",
+        "pointRadius": 3,
+        "showLegend": false,
+        "removeOlder": 1,
+        "removeOlderUnit": "3600",
+        "removeOlderPoints": "",
+        "colors": [
+            "#4caf50",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff"
+        ],
+        "textColor": [
+            "#666666"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e5e5e5"
+        ],
+        "gridColorDefault": true,
+        "width": 4,
+        "height": 4,
+        "className": "",
+        "interpolation": "linear",
+        "x": 1010,
+        "y": 200,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "grp_hum",
+        "type": "ui-group",
+        "name": "Luchtvochtigheid",
+        "page": "ui_page",
+        "width": 4,
+        "height": 1,
+        "order": 2,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default"
+    },
+    {
+        "id": "gauge_hum",
+        "type": "ui-gauge",
+        "z": "f6f2187d.f17ca8",
+        "name": "Luchtvochtigheid",
+        "group": "grp_hum",
+        "order": 1,
+        "width": 4,
+        "height": 3,
+        "gtype": "gauge-34",
+        "gstyle": "rounded",
+        "title": "Luchtvochtigheid",
+        "units": "%",
+        "icon": "",
+        "prefix": "",
+        "suffix": "",
+        "segments": [
+            {
+                "from": "0",
+                "color": "#ff9800"
+            },
+            {
+                "from": "30",
+                "color": "#4caf50"
+            },
+            {
+                "from": "60",
+                "color": "#2196f3"
+            },
+            {
+                "from": "75",
+                "color": "#f44336"
+            }
+        ],
+        "min": 0,
+        "max": 100,
+        "sizeThickness": 16,
+        "sizeGap": 4,
+        "sizeKeyThickness": 8,
+        "styleRounded": true,
+        "styleGlow": false,
+        "className": "",
+        "x": 1000,
+        "y": 280,
+        "wires": []
+    },
+    {
+        "id": "chart_hum",
+        "type": "ui-chart",
+        "z": "f6f2187d.f17ca8",
+        "group": "grp_hum",
+        "name": "Luchtvochtigheid verloop",
+        "label": "Laatste uur",
+        "order": 2,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "%",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "",
+        "ymax": "",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "circle",
+        "pointRadius": 3,
+        "showLegend": false,
+        "removeOlder": 1,
+        "removeOlderUnit": "3600",
+        "removeOlderPoints": "",
+        "colors": [
+            "#4caf50",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff"
+        ],
+        "textColor": [
+            "#666666"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e5e5e5"
+        ],
+        "gridColorDefault": true,
+        "width": 4,
+        "height": 4,
+        "className": "",
+        "interpolation": "linear",
+        "x": 1010,
+        "y": 320,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "grp_co2",
+        "type": "ui-group",
+        "name": "CO2",
+        "page": "ui_page",
+        "width": 4,
+        "height": 1,
+        "order": 3,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default"
+    },
+    {
+        "id": "gauge_co2",
+        "type": "ui-gauge",
+        "z": "f6f2187d.f17ca8",
+        "name": "CO2",
+        "group": "grp_co2",
+        "order": 1,
+        "width": 4,
+        "height": 3,
+        "gtype": "gauge-34",
+        "gstyle": "rounded",
+        "title": "CO2",
+        "units": "ppm",
+        "icon": "",
+        "prefix": "",
+        "suffix": "",
+        "segments": [
+            {
+                "from": "300",
+                "color": "#4caf50"
+            },
+            {
+                "from": "800",
+                "color": "#ff9800"
+            },
+            {
+                "from": "1200",
+                "color": "#f44336"
+            }
+        ],
+        "min": 300,
+        "max": 1500,
+        "sizeThickness": 16,
+        "sizeGap": 4,
+        "sizeKeyThickness": 8,
+        "styleRounded": true,
+        "styleGlow": false,
+        "className": "",
+        "x": 1000,
+        "y": 400,
+        "wires": []
+    },
+    {
+        "id": "chart_co2",
+        "type": "ui-chart",
+        "z": "f6f2187d.f17ca8",
+        "group": "grp_co2",
+        "name": "CO2 verloop",
+        "label": "Laatste uur",
+        "order": 2,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "ppm",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "",
+        "ymax": "",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "circle",
+        "pointRadius": 3,
+        "showLegend": false,
+        "removeOlder": 1,
+        "removeOlderUnit": "3600",
+        "removeOlderPoints": "",
+        "colors": [
+            "#ff9800",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff",
+            "#0095ff"
+        ],
+        "textColor": [
+            "#666666"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e5e5e5"
+        ],
+        "gridColorDefault": true,
+        "width": 4,
+        "height": 4,
+        "className": "",
+        "interpolation": "linear",
+        "x": 1010,
+        "y": 440,
+        "wires": [
+            []
         ]
     }
 ]

@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  checks:
+    name: Snelle checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: .env aanmaken uit .env.example
+        run: cp .env.example .env
+
+      - name: compose.yaml valideren
+        run: docker compose config --quiet
+
+      - name: Node-RED flows.json valideren
+        run: python3 -m json.tool node-red-data/flows.json > /dev/null
+
+      - name: sensor.py compileren
+        run: python3 -m py_compile sensor/sensor.py
+
+  integratie:
+    name: Volledige stack testen
+    needs: checks
+    runs-on: ubuntu-latest
+    env:
+      INFLUX_TOKEN: ci-test-token-0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: .env aanmaken met testwaarden
+        run: |
+          cp .env.example .env
+          sed -i "s/^INFLUX_PASSWORD=.*/INFLUX_PASSWORD=ci-wachtwoord-123/" .env
+          sed -i "s/^INFLUX_TOKEN=.*/INFLUX_TOKEN=$INFLUX_TOKEN/" .env
+
+      - name: Stack starten
+        run: docker compose up -d
+
+      - name: Wachten tot het dashboard bereikbaar is
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://127.0.0.1:1881/dashboard/ruimte1; then
+              echo "Dashboard bereikbaar"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Dashboard niet bereikbaar na 5 minuten"
+          exit 1
+
+      - name: Controleren dat metingen in InfluxDB komen
+        run: |
+          source .env
+          for i in $(seq 1 12); do
+            aantal=$(docker compose exec -T influxdb influx query \
+              --org "$INFLUX_ORG" --token "$INFLUX_TOKEN" --raw \
+              "from(bucket:\"$INFLUX_BUCKET\") |> range(start:-5m) |> filter(fn:(r)=>r._measurement==\"meting\") |> group() |> count()" \
+              | grep -oE ',[0-9]+,?$' | tr -d ',' | head -1)
+            if [ "${aantal:-0}" -gt 0 ]; then
+              echo "$aantal waarden opgeslagen in InfluxDB"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Geen metingen gevonden in InfluxDB"
+          exit 1
+
+      - name: Status en logs bij een fout
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 50
+
+      - name: Opruimen
+        if: always()
+        run: docker compose down -v

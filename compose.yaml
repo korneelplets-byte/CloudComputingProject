@@ -1,18 +1,21 @@
+# Verse VM:     wget -qO- https://raw.githubusercontent.com/korneelplets-byte/CloudComputingProject/main/install.sh | bash
 # Starten:      docker compose up -d
 #               (werkt meteen; de eerste start duurt ~1 min en vraagt internet)
-# Node-RED:     http://127.0.0.1:1881   Dashboard: http://127.0.0.1:1881/dashboard
-# InfluxDB:     http://127.0.0.1:8086   (admin / pdp-wachtwoord)
+# Node-RED:     http://<ip>:1881   Dashboard: http://<ip>:1881/dashboard
+# InfluxDB:     http://<ip>:8086   (admin / pdp-wachtwoord)
 #
 # Eigen wachtwoord/token? Kopieer .env.example naar .env en pas aan. Zonder
-# .env gelden de standaardwaarden hieronder (enkel bereikbaar via 127.0.0.1).
+# .env gelden de standaardwaarden hieronder.
 
 services:
   node-red:
     image: ghcr.io/node-red/node-red:5.0.9
     restart: unless-stopped
     ports:
-      # 1881 zodat je bestaande Node-RED op 1880 blijft werken
-      - "127.0.0.1:1881:1880"
+      # 1881 zodat een bestaande Node-RED op 1880 blijft werken.
+      # Standaard bereikbaar via het netwerk (nodig op de VM); zet
+      # BIND_ADDRESS=127.0.0.1 in .env om het enkel lokaal te houden.
+      - "${BIND_ADDRESS:-0.0.0.0}:1881:1880"
     environment:
       TZ: Europe/Brussels
       INFLUX_URL: http://influxdb:8086
@@ -86,7 +89,7 @@ services:
     image: influxdb:2.7.12
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8086:8086"
+      - "${BIND_ADDRESS:-0.0.0.0}:8086:8086"
     environment:
       TZ: Europe/Brussels
       # Enkel gebruikt bij de eerste start met een leeg volume

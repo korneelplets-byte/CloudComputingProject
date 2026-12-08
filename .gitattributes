@@ -1,0 +1,3 @@
+# Altijd LF-regeleinden, ook bij clonen op Windows (configbestanden,
+# scripts en Python moeten in de Linux-containers identiek zijn)
+* text=auto eol=lf

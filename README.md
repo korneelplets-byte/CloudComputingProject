@@ -9,43 +9,28 @@ python-sensor ──MQTT──► mosquitto ──MQTT──► node-red ──�
 
 | Container | Image | Rol |
 |---|---|---|
-| `python-sensor` | `python:3.12-slim` | Publiceert elke 5 s een meting op `sensors/ruimte1` |
-| `mosquitto` | `eclipse-mosquitto:2` | MQTT-broker |
+| `python-sensor` | `python:3.12.16-slim` | Publiceert elke 5 s een meting op `sensors/ruimte1` |
+| `mosquitto` | `eclipse-mosquitto` 2.1.4 | MQTT-broker |
 | `node-red` | `ghcr.io/node-red/node-red:5.0.9` | Controle van de waarden, dashboard, opslag in InfluxDB |
 | `influxdb` | `influxdb:2.7.12` | Tijdreeksdatabase met de meetgeschiedenis |
 
-## Starten op een verse VM (Debian/Ubuntu)
+## Starten
 
-Voer als root uit:
-
-```bash
-wget -qO- https://raw.githubusercontent.com/korneelplets-byte/CloudComputingProject/main/install.sh | bash
-```
-
-Werk je met een gewone gebruiker die sudo-rechten heeft, zet dan `sudo` voor `bash`.
-
-Het script doet het volgende:
-
-1. Het installeert git en Docker als die nog ontbreken.
-2. Het haalt dit project op naar `/opt/CloudComputingProject`.
-3. Het start alle containers.
-4. Het toont de adressen waarop je het project opent.
-
-Een eerste start duurt een paar minuten, omdat de images gedownload worden. Na een herstart van de VM starten de containers vanzelf terug op.
-
-## Starten als Docker al geïnstalleerd is
+Je hebt enkel Docker nodig (Docker Desktop op Windows/macOS, of Docker Engine met de compose-plugin op Linux).
 
 ```bash
 git clone https://github.com/korneelplets-byte/CloudComputingProject.git
 cd CloudComputingProject
-docker compose up -d
+docker compose up
 ```
 
-Een `.env`-bestand is niet nodig.
+Een `.env`-bestand of andere voorbereiding is niet nodig. Je kan `-d` toevoegen om de containers op de achtergrond te laten draaien.
+
+De eerste start duurt 1 à 2 minuten. Docker downloadt dan de images, en Node-RED installeert het dashboard. Daarvoor is een internetverbinding nodig.
 
 ## Openen
 
-Vervang `<ip>` door het IP-adres van de machine. Op dezelfde machine gebruik je `127.0.0.1`.
+Op dezelfde machine gebruik je `127.0.0.1` als `<ip>`. Vanaf een andere pc gebruik je het IP-adres van de machine waarop het draait.
 
 | Wat | Adres | Login |
 |---|---|---|

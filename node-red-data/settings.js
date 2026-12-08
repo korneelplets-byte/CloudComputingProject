@@ -13,8 +13,5 @@ module.exports = {
 
     // Geen pop-ups (update-check, rondleiding) bij het eerste bezoek aan de editor.
     telemetry: { enabled: false },
-    editorTheme: {
-        tours: false,
-        projects: { enabled: false }
-    }
+    editorTheme: { tours: false }
 };

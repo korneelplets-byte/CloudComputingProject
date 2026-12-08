@@ -1,5 +1,11 @@
 {
   "dependencies": {
-    "@flowfuse/node-red-dashboard": "^1.37.0"
+    "@flowfuse/node-red-dashboard": "^1.37.0",
+    "node-red-node-email": "^5.2.5"
+  },
+  "overrides": {
+    "utf7": {
+      "semver": "5.7.2"
+    }
   }
 }

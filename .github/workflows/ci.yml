@@ -17,8 +17,10 @@ jobs:
       - name: compose.yaml valideren
         run: docker compose config --quiet
 
-      - name: Node-RED flows.json valideren
-        run: python3 -m json.tool node-red-data/flows.json > /dev/null
+      - name: JSON-bestanden valideren (Node-RED flow, Grafana-dashboard)
+        run: |
+          python3 -m json.tool node-red-data/flows.json > /dev/null
+          python3 -m json.tool grafana/dashboards/sensor-ruimte1.json > /dev/null
 
       - name: sensor.py compileren
         run: python3 -m py_compile sensor/sensor.py
@@ -62,6 +64,36 @@ jobs:
             sleep 5
           done
           echo "Geen metingen gevonden in InfluxDB"
+          exit 1
+
+      - name: Controleren dat Grafana de data uit InfluxDB kan lezen
+        run: |
+          set -a; . ./.env; set +a
+          for i in $(seq 1 30); do
+            # Databron werkt en het dashboard is zonder login te openen
+            if curl -sf -u "$ADMIN_USER:$ADMIN_PASSWORD" http://127.0.0.1:3000/api/datasources/uid/influxdb/health | grep -q '"status":"OK"' &&
+               curl -sf -o /dev/null http://127.0.0.1:3000/api/dashboards/uid/sensor-ruimte1; then
+              echo "Grafana OK"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Grafana kan de data niet lezen"
+          exit 1
+
+      - name: Controleren dat er een alarm-mail in Mailpit komt
+        # Ongeveer 1 op 7 metingen bevat een foute waarde, dus meestal is er
+        # binnen een minuut een mail. Ruime marge om toeval op te vangen.
+        run: |
+          for i in $(seq 1 60); do
+            aantal=$(curl -s http://127.0.0.1:8025/api/v1/messages | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])')
+            if [ "${aantal:-0}" -gt 0 ]; then
+              echo "$aantal alarm-mail(s) ontvangen"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Geen alarm-mail ontvangen"
           exit 1
 
       - name: Status en logs bij een fout

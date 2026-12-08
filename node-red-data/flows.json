@@ -4,7 +4,7 @@
         "type": "tab",
         "label": "Sensor ruimte 1",
         "disabled": false,
-        "info": "Sensor → controle → dashboard en InfluxDB.\n\n1. **mqtt in** ontvangt elke 5 s een meting (JSON) van de Python-sensor.\n2. **Controle sensorwaarden** houdt enkel waarden binnen het geldige bereik over; foute waarden verschijnen als waarschuwing in de debug-zijbalk.\n3. Geldige waarden gaan naar een gauge en een grafiek op het dashboard (/dashboard).\n4. **Naar InfluxDB** schrijft ze weg via de HTTP-API; **Controle opslag** toont of dat gelukt is."
+        "info": "Sensor → controle → dashboard, InfluxDB en alarm-mail.\n\n1. **mqtt in** ontvangt elke 5 s een meting (JSON) van de Python-sensor.\n2. **Controle sensorwaarden** houdt enkel waarden binnen het geldige bereik over; foute waarden verschijnen ook als waarschuwing in de debug-zijbalk.\n3. Geldige waarden gaan naar een gauge en een grafiek op het dashboard (/dashboard).\n4. **Naar InfluxDB** schrijft ze weg via de HTTP-API; **Controle opslag** toont of dat gelukt is. Grafana toont de geschiedenis.\n5. Foute waarden geven een **alarm-mail** (max. 1 per meetwaarde per 5 min), te bekijken in Mailpit op http://127.0.0.1:8025."
     },
     {
         "id": "44921a34bcb4371c",
@@ -80,8 +80,8 @@
         "type": "function",
         "z": "f6f2187d.f17ca8",
         "name": "Controle sensorwaarden",
-        "func": "// Geldig bereik per meetwaarde: min <= waarde < max.\n// Een waarde daarbuiten (of geen getal) is een foute sensorwaarde. Die gaat\n// niet naar het dashboard en niet naar InfluxDB, maar verschijnt als\n// waarschuwing in de debug-zijbalk.\nconst GRENZEN = {\n    temperatuur:      { label: 'Temperatuur',      min: 10,  max: 26 },\n    luchtvochtigheid: { label: 'Luchtvochtigheid', min: 0,   max: 75 },\n    co2:              { label: 'CO2',              min: 300, max: 1200 }\n};\n\n// Uitgang 1-3: één bericht per meetwaarde voor de gauge en de grafiek.\n// Uitgang 4: alle geldige waarden samen, voor InfluxDB.\nconst perWaarde = [];\nconst geldig = {};\nfor (const [naam, { label, min, max }] of Object.entries(GRENZEN)) {\n    const waarde = msg.payload[naam];\n    if (typeof waarde === 'number' && waarde >= min && waarde < max) {\n        geldig[naam] = waarde;\n        perWaarde.push({ payload: waarde, topic: label });\n    } else {\n        node.warn(`Foute sensorwaarde: ${label} = ${waarde}`);\n        perWaarde.push(null);\n    }\n}\nconst opslag = Object.keys(geldig).length > 0 ? { payload: geldig } : null;\nreturn [...perWaarde, opslag];\n",
-        "outputs": 4,
+        "func": "// Geldig bereik per meetwaarde: min <= waarde < max.\n// Een waarde daarbuiten (of geen getal) is een foute sensorwaarde. Die gaat\n// niet naar het dashboard en niet naar InfluxDB, maar wel naar het alarm.\nconst GRENZEN = {\n    temperatuur:      { label: 'Temperatuur',      eenheid: '°C',  min: 10,  max: 26 },\n    luchtvochtigheid: { label: 'Luchtvochtigheid', eenheid: '%',   min: 0,   max: 75 },\n    co2:              { label: 'CO2',              eenheid: 'ppm', min: 300, max: 1200 }\n};\n\n// Uitgang 1-3: één bericht per meetwaarde voor de gauge en de grafiek.\n// Uitgang 4:   alle geldige waarden samen, voor InfluxDB.\n// Uitgang 5:   de foute waarden, voor de alarm-mail.\nconst perWaarde = [];\nconst geldig = {};\nconst fouten = [];\nfor (const [naam, grens] of Object.entries(GRENZEN)) {\n    const waarde = msg.payload[naam];\n    if (typeof waarde === 'number' && waarde >= grens.min && waarde < grens.max) {\n        geldig[naam] = waarde;\n        perWaarde.push({ payload: waarde, topic: grens.label });\n    } else {\n        node.warn(`Foute sensorwaarde: ${grens.label} = ${waarde}`);\n        fouten.push({ naam, waarde, ...grens });\n        perWaarde.push(null);\n    }\n}\nconst opslag = Object.keys(geldig).length > 0 ? { payload: geldig } : null;\nconst alarm = fouten.length > 0 ? { payload: fouten } : null;\nreturn [...perWaarde, opslag, alarm];\n",
+        "outputs": 5,
         "timeout": 0,
         "noerr": 0,
         "initialize": "",
@@ -104,13 +104,17 @@
             ],
             [
                 "fn_influx"
+            ],
+            [
+                "fn_alarm"
             ]
         ],
         "outputLabels": [
             "Temperatuur",
             "Luchtvochtigheid",
             "CO2",
-            "Geldige meting (InfluxDB)"
+            "Geldige meting (InfluxDB)",
+            "Foute waarden (alarm)"
         ]
     },
     {
@@ -608,6 +612,43 @@
         "libs": [],
         "x": 1050,
         "y": 520,
+        "wires": []
+    },
+    {
+        "id": "fn_alarm",
+        "type": "function",
+        "z": "f6f2187d.f17ca8",
+        "name": "Alarm-mail opstellen",
+        "func": "// Stelt een alarm-mail op voor foute sensorwaarden. Per meetwaarde hoogstens\n// één mail per 5 minuten, zodat de mailbox niet volloopt.\nconst WACHTTIJD_MIN = 5;\n\nconst nu = Date.now();\nconst laatsteMail = context.get('laatsteMail') || {};\nconst nieuw = msg.payload.filter(f => nu - (laatsteMail[f.naam] || 0) >= WACHTTIJD_MIN * 60000);\nif (nieuw.length === 0) {\n    return null;\n}\nnieuw.forEach(f => laatsteMail[f.naam] = nu);\ncontext.set('laatsteMail', laatsteMail);\n\nconst tijdstip = new Date(nu).toLocaleString('nl-BE');\nconst regels = nieuw.map(f =>\n    `- ${f.label}: ${f.waarde} ${f.eenheid} (geldig: ${f.min} tot ${f.max} ${f.eenheid})`);\n\nmsg.from = 'Sensor ruimte 1 <sensor@pdp.local>';\nmsg.to = env.get('ALARM_EMAIL');\nmsg.topic = 'Alarm ruimte 1: foute waarde voor ' + nieuw.map(f => f.label).join(', ');\nmsg.payload = [\n    `Op ${tijdstip} gaf de sensor in ruimte 1 een foute waarde:`,\n    '',\n    ...regels,\n    '',\n    'Foute waarden worden niet op het dashboard getoond en niet opgeslagen in InfluxDB.',\n    `Een nieuwe melding voor dezelfde meetwaarde volgt ten vroegste na ${WACHTTIJD_MIN} minuten.`\n].join('\\n');\nnode.status({ fill: 'yellow', shape: 'dot', text: 'mail ' + new Date(nu).toLocaleTimeString('nl-BE') });\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 670,
+        "y": 600,
+        "wires": [
+            [
+                "mail_alarm"
+            ]
+        ]
+    },
+    {
+        "id": "mail_alarm",
+        "type": "e-mail",
+        "z": "f6f2187d.f17ca8",
+        "server": "mailpit",
+        "port": "1025",
+        "authtype": "NONE",
+        "saslformat": true,
+        "token": "oauth2Response.access_token",
+        "secure": false,
+        "tls": false,
+        "name": "",
+        "dname": "Mailpit (SMTP)",
+        "x": 900,
+        "y": 600,
         "wires": []
     }
 ]

@@ -2,11 +2,14 @@
 #            (de eerste start duurt ~1 min en vraagt internet)
 # Dashboard: http://127.0.0.1:1881/dashboard
 # Node-RED:  http://127.0.0.1:1881
+# Grafana:   http://127.0.0.1:3000/d/sensor-ruimte1   (kijken zonder login; beheer: admin / pdp-wachtwoord)
+# Mailpit:   http://127.0.0.1:8025   (alarm-mails)
 # InfluxDB:  http://127.0.0.1:8086   (admin / pdp-wachtwoord)
 #
-# Instellingen (login, token, bind-adres) staan op één plek: .env
+# Instellingen (login, token, bind-adres, alarm-adres) staan op één plek: .env
 #
-# Datastroom: python-sensor --MQTT--> mosquitto --MQTT--> node-red --HTTP--> influxdb
+# Datastroom: python-sensor --MQTT--> mosquitto --MQTT--> node-red --HTTP--> influxdb --> grafana
+#                                                                 \--SMTP--> mailpit
 
 services:
   python-sensor:
@@ -46,6 +49,8 @@ services:
         condition: service_healthy
       influxdb:
         condition: service_healthy
+      mailpit:
+        condition: service_healthy
     ports:
       # 1881 zodat een bestaande Node-RED op 1880 blijft werken
       - "${BIND_ADDRESS}:1881:1880"
@@ -55,6 +60,7 @@ services:
       INFLUX_ORG: ${INFLUX_ORG}
       INFLUX_BUCKET: ${INFLUX_BUCKET}
       INFLUX_TOKEN: ${INFLUX_TOKEN}
+      ALARM_EMAIL: ${ALARM_EMAIL}
     volumes:
       # Node-RED werkt in een Docker-volume (altijd beschrijfbaar). De map
       # node-red-data uit de repo is enkel de bron, alleen-lezen, zodat het
@@ -71,7 +77,9 @@ services:
       start_interval: 5s
     # Bij elke start: bestanden uit de repo overnemen als ze nieuw of gewijzigd
     # zijn (bv. na git pull). Wijzigingen in de editor blijven anders bewaard.
-    # Daarna het dashboard installeren als dat nog niet gebeurd is.
+    # Daarna de extra nodes (dashboard, e-mail) installeren als dat nog niet
+    # gebeurd is. Lukt dat niet (bv. geen internet), dan stopt de container
+    # en probeert Docker het opnieuw.
     entrypoint:
       - /bin/bash
       - -c
@@ -83,8 +91,9 @@ services:
           echo "Overgenomen uit repo: $$f"
           [ $$f = package-lock.json ] && rm -rf node_modules
         done
-        [ -d node_modules/@flowfuse/node-red-dashboard ] ||
-          npm ci --no-audit --no-fund --no-update-notifier
+        if [ ! -d node_modules/node-red-node-email ]; then
+          npm ci --no-audit --no-fund --no-update-notifier || exit 1
+        fi
         cd /usr/src/node-red && exec ./entrypoint.sh
 
   influxdb:
@@ -96,8 +105,8 @@ services:
     environment:
       # Enkel gebruikt bij de eerste start, met een leeg volume
       DOCKER_INFLUXDB_INIT_MODE: setup
-      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_USER}
-      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD}
+      DOCKER_INFLUXDB_INIT_USERNAME: ${ADMIN_USER}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${ADMIN_PASSWORD}
       DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG}
       DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET}
       DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN}
@@ -113,7 +122,59 @@ services:
       start_period: 60s
       start_interval: 2s
 
+  grafana:
+    image: grafana/grafana:13.4.0
+    restart: unless-stopped
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    ports:
+      - "${BIND_ADDRESS}:3000:3000"
+    environment:
+      # Databron (zie grafana/datasources/influxdb.yaml)
+      INFLUX_ORG: ${INFLUX_ORG}
+      INFLUX_BUCKET: ${INFLUX_BUCKET}
+      INFLUX_TOKEN: ${INFLUX_TOKEN}
+      # Iedereen mag kijken zonder login; aanpassen kan als admin
+      GF_SECURITY_ADMIN_USER: ${ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # Geen extra downloads of contact met grafana.com bij het opstarten
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+  mailpit:
+    # Lokale mailserver: vangt de alarm-mails van Node-RED op (SMTP, poort
+    # 1025) en toont ze in een webmail-pagina. Er gaat niets naar buiten.
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS}:8025:8025"
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_DISABLE_VERSION_CHECK: "true"
+    volumes:
+      - mailpit_data:/data
+    # healthcheck zit al in de image
+
 volumes:
   node_red_data:
   influxdb_data:
   influxdb_config:
+  grafana_data:
+  mailpit_data:

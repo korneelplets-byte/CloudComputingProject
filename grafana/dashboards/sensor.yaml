@@ -1,0 +1,11 @@
+# Laadt de dashboards (*.json) uit deze map, in de container gemount op
+# /etc/grafana/provisioning/dashboards.
+apiVersion: 1
+
+providers:
+  - name: Sensor
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards

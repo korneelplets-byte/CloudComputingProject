@@ -51,6 +51,16 @@ In InfluxDB staan de metingen onder **Data Explorer** â†’ bucket `sensordata` â†
   3. Geldige metingen worden via de HTTP-API in InfluxDB geschreven. Foute waarden worden niet opgeslagen; ze verschijnen als waarschuwing in de debug-zijbalk.
 - **Opstartvolgorde:** healthchecks zorgen ervoor dat Node-RED en de sensor pas starten als Mosquitto en InfluxDB klaar zijn.
 
+## Flow aanpassen (voor het team)
+
+Node-RED werkt in een Docker-volume. De map `node-red-data/` in de repo is de bron, en Node-RED leest die alleen.
+
+- **Na een `git pull` met een nieuwe flow** neemt Node-RED de nieuwe versie bij de volgende start vanzelf over (`docker compose up -d`).
+- **Pas je de flow aan in de editor**, dan blijft die wijziging bewaard in het volume, maar ze komt niet vanzelf in Git. Kopieer de flow na een Deploy naar de repo en commit hem:
+  ```bash
+  docker compose cp node-red:/data/flows.json node-red-data/flows.json
+  ```
+
 ## CI/CD
 
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) test bij elke push en pull request naar `main`:

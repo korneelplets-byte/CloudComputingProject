@@ -21,38 +21,49 @@ services:
       INFLUX_ORG: ${INFLUX_ORG:-pdp}
       INFLUX_BUCKET: ${INFLUX_BUCKET:-sensordata}
       INFLUX_TOKEN: ${INFLUX_TOKEN:-pdp-demo-token-0123456789abcdef}
-      HOME: /usr/src/node-red
     depends_on:
       mosquitto:
         condition: service_healthy
       influxdb:
         condition: service_healthy
     volumes:
-      - ./node-red-data:/data
+      # Node-RED werkt in een Docker-volume (altijd beschrijfbaar). De map
+      # node-red-data uit de repo is enkel de bron, alleen-lezen, zodat het
+      # niet uitmaakt waar of op welk OS de repo gecloned is.
+      - node_red_data:/data
+      - ./node-red-data:/seed:ro
     healthcheck:
       test: ["CMD-SHELL", "node /healthcheck.js"]
       interval: 30s
       timeout: 10s
       retries: 3
-      # Bij een verse clone installeert npm eerst het dashboard (~1 min)
+      # Bij de eerste start installeert npm eerst het dashboard (~1 min)
       start_period: 180s
       start_interval: 5s
-    # Start als root enkel om node-red-data eigendom te maken van de
-    # node-red gebruiker (UID 1000). Op Linux hoort een geclonede map anders
-    # bij de gebruiker die clonede en kan Node-RED er niet in schrijven.
-    # Daarna verder als node-red: nodes uit package-lock.json installeren als
-    # ze er nog niet zijn (verse clone) en Node-RED starten.
-    user: "0:0"
+    # Bij elke start: flow en instellingen uit de repo overnemen als ze nieuw
+    # of gewijzigd zijn (bv. na git pull). Wijzigingen in de editor blijven
+    # bewaard zolang het bestand in de repo niet verandert. Daarna de nodes
+    # uit package-lock.json installeren als dat nodig is en Node-RED starten.
     entrypoint:
       - /bin/bash
       - -c
       - |
-        chown -R 1000:1000 /data 2>/dev/null || true
-        exec su node-red -s /bin/bash -c '
-          if [ ! -d /data/node_modules/@flowfuse/node-red-dashboard ]; then
-            (cd /data && npm ci --no-audit --no-fund --no-update-notifier)
+        cd /data
+        npm_nodig=0
+        for f in flows.json settings.js package.json package-lock.json; do
+          hash=$$(md5sum < /seed/$$f)
+          if [ ! -f "$$f" ] || [ "$$hash" != "$$(cat .seed-$$f.md5 2>/dev/null)" ]; then
+            cp /seed/$$f $$f
+            echo "$$hash" > .seed-$$f.md5
+            echo "Overgenomen uit repo: $$f"
+            [ "$$f" = package-lock.json ] && npm_nodig=1
           fi
-          exec ./entrypoint.sh'
+        done
+        if [ "$$npm_nodig" = 1 ] || [ ! -d node_modules/@flowfuse/node-red-dashboard ]; then
+          npm ci --no-audit --no-fund --no-update-notifier
+        fi
+        cd /usr/src/node-red
+        exec ./entrypoint.sh
 
   mosquitto:
     # Vaste versie (2.1.4) via digest: daar bestaat geen aparte versietag voor
@@ -112,6 +123,7 @@ services:
       start_interval: 2s
 
 volumes:
+  node_red_data:
   mosquitto_data:
   influxdb_data:
   influxdb_config:

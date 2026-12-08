@@ -45,10 +45,14 @@ In InfluxDB staan de metingen onder **Data Explorer** → bucket `sensordata` �
 - **Sensor** ([sensor/sensor.py](sensor/sensor.py)):
   - De waarden veranderen geleidelijk, zoals bij een echte sensor.
   - Ongeveer 5% van de metingen is bewust een foute waarde. Zo is de controle in Node-RED zichtbaar.
-- **Node-RED** ([node-red-data/flows.json](node-red-data/flows.json)) doet drie dingen:
-  1. Waarden buiten het geldige bereik worden gemarkeerd als `foute sensorwaarde`.
+- **Node-RED** ([node-red-data/flows.json](node-red-data/flows.json)):
+  ```
+  mqtt in ──► Controle sensorwaarden ──► 3× gauge + grafiek      (dashboard)
+                                    └──► Naar InfluxDB ──► InfluxDB write ──► Controle opslag
+  ```
+  1. **Controle sensorwaarden** bevat één tabel met het geldige bereik per meetwaarde. Foute waarden gaan niet verder; ze verschijnen als waarschuwing in de debug-zijbalk.
   2. Elke geldige waarde gaat naar een gauge en een grafiek op het dashboard.
-  3. Geldige metingen worden via de HTTP-API in InfluxDB geschreven. Foute waarden worden niet opgeslagen; ze verschijnen als waarschuwing in de debug-zijbalk.
+  3. De geldige waarden van een meting worden samen via de HTTP-API in InfluxDB geschreven. De status onder **Controle opslag** toont of dat gelukt is.
 - **Opstartvolgorde:** healthchecks zorgen ervoor dat Node-RED en de sensor pas starten als Mosquitto en InfluxDB klaar zijn.
 
 ## Flow aanpassen (voor het team)
@@ -70,9 +74,9 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) test bij e
 
 ## Instellingen
 
-De login van InfluxDB, het API-token en de poortinstelling staan in [.env](.env). Docker Compose leest dat bestand automatisch in.
+Alle instellingen staan op één plek: [.env](.env). Daarin zitten de login van InfluxDB, het API-token en de poortinstelling. Docker Compose leest dat bestand automatisch in.
 
-- De poorten zijn enkel bereikbaar op de machine zelf (`BIND_ADDRESS=127.0.0.1`). Haal die regel weg om het dashboard ook vanaf een andere pc te openen.
+- De poorten zijn enkel bereikbaar op de machine zelf (`BIND_ADDRESS=127.0.0.1`). Zet dit op `0.0.0.0` om het dashboard ook vanaf een andere pc te openen.
 - Een gewijzigd wachtwoord of token geldt pas na een nieuwe, lege InfluxDB:
   ```bash
   docker compose down -v

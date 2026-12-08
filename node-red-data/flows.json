@@ -4,7 +4,7 @@
         "type": "tab",
         "label": "Sensor ruimte 1",
         "disabled": false,
-        "info": ""
+        "info": "Sensor → controle → dashboard en InfluxDB.\n\n1. **mqtt in** ontvangt elke 5 s een meting (JSON) van de Python-sensor.\n2. **Controle sensorwaarden** houdt enkel waarden binnen het geldige bereik over; foute waarden verschijnen als waarschuwing in de debug-zijbalk.\n3. Geldige waarden gaan naar een gauge en een grafiek op het dashboard (/dashboard).\n4. **Naar InfluxDB** schrijft ze weg via de HTTP-API; **Controle opslag** toont of dat gelukt is."
     },
     {
         "id": "44921a34bcb4371c",
@@ -43,18 +43,19 @@
         "z": "f6f2187d.f17ca8",
         "name": "sensors/ruimte1",
         "topic": "sensors/ruimte1",
-        "qos": "2",
+        "qos": "1",
         "datatype": "json",
         "broker": "44921a34bcb4371c",
         "nl": false,
         "rap": true,
         "rh": 0,
         "inputs": 0,
-        "x": 220,
+        "x": 140,
         "y": 300,
         "wires": [
             [
-                "d3ce7d3885b1c4c6"
+                "d3ce7d3885b1c4c6",
+                "212cb8d3a9777ac3"
             ]
         ]
     },
@@ -62,16 +63,16 @@
         "id": "212cb8d3a9777ac3",
         "type": "debug",
         "z": "f6f2187d.f17ca8",
-        "name": "debug 1",
-        "active": true,
+        "name": "Ontvangen meting",
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
         "complete": "false",
         "statusVal": "",
         "statusType": "auto",
-        "x": 700,
-        "y": 200,
+        "x": 400,
+        "y": 220,
         "wires": []
     },
     {
@@ -79,37 +80,15 @@
         "type": "function",
         "z": "f6f2187d.f17ca8",
         "name": "Controle sensorwaarden",
-        "func": "if (msg.payload.temperatuur >= 26) {\n    msg.payload.temperatuur = \"foute sensorwaarde\";\n}\nif (msg.payload.luchtvochtigheid >= 75) {\n    msg.payload.luchtvochtigheid = \"foute sensorwaarde\";\n}\nif (msg.payload.co2 >= 1200) {\n    msg.payload.co2 = \"foute sensorwaarde\";\n}\nreturn msg;",
-        "outputs": 1,
+        "func": "// Geldig bereik per meetwaarde: min <= waarde < max.\n// Een waarde daarbuiten (of geen getal) is een foute sensorwaarde. Die gaat\n// niet naar het dashboard en niet naar InfluxDB, maar verschijnt als\n// waarschuwing in de debug-zijbalk.\nconst GRENZEN = {\n    temperatuur:      { label: 'Temperatuur',      min: 10,  max: 26 },\n    luchtvochtigheid: { label: 'Luchtvochtigheid', min: 0,   max: 75 },\n    co2:              { label: 'CO2',              min: 300, max: 1200 }\n};\n\n// Uitgang 1-3: één bericht per meetwaarde voor de gauge en de grafiek.\n// Uitgang 4: alle geldige waarden samen, voor InfluxDB.\nconst perWaarde = [];\nconst geldig = {};\nfor (const [naam, { label, min, max }] of Object.entries(GRENZEN)) {\n    const waarde = msg.payload[naam];\n    if (typeof waarde === 'number' && waarde >= min && waarde < max) {\n        geldig[naam] = waarde;\n        perWaarde.push({ payload: waarde, topic: label });\n    } else {\n        node.warn(`Foute sensorwaarde: ${label} = ${waarde}`);\n        perWaarde.push(null);\n    }\n}\nconst opslag = Object.keys(geldig).length > 0 ? { payload: geldig } : null;\nreturn [...perWaarde, opslag];\n",
+        "outputs": 4,
         "timeout": 0,
         "noerr": 0,
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 450,
+        "x": 400,
         "y": 300,
-        "wires": [
-            [
-                "212cb8d3a9777ac3",
-                "fn_split",
-                "fn_influx"
-            ]
-        ]
-    },
-    {
-        "id": "fn_split",
-        "type": "function",
-        "z": "f6f2187d.f17ca8",
-        "name": "Splits per meetwaarde",
-        "func": "// Eén bericht per meetwaarde. Waarden die de controle als fout markeerde\n// (geen getal) gaan niet naar het dashboard, enkel als waarschuwing.\nconst metingen = [\n    ['temperatuur', 'Temperatuur'],\n    ['luchtvochtigheid', 'Luchtvochtigheid'],\n    ['co2', 'CO2']\n];\nreturn metingen.map(([key, label]) => {\n    const waarde = msg.payload[key];\n    if (typeof waarde !== 'number') {\n        node.warn(label + ': ' + waarde);\n        return null;\n    }\n    return { payload: waarde, topic: label };\n});",
-        "outputs": 3,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 720,
-        "y": 360,
         "wires": [
             [
                 "gauge_temp",
@@ -122,7 +101,16 @@
             [
                 "gauge_co2",
                 "chart_co2"
+            ],
+            [
+                "fn_influx"
             ]
+        ],
+        "outputLabels": [
+            "Temperatuur",
+            "Luchtvochtigheid",
+            "CO2",
+            "Geldige meting (InfluxDB)"
         ]
     },
     {
@@ -256,7 +244,7 @@
         "styleRounded": true,
         "styleGlow": false,
         "className": "",
-        "x": 1000,
+        "x": 700,
         "y": 160,
         "wires": []
     },
@@ -316,7 +304,7 @@
         "height": 4,
         "className": "",
         "interpolation": "linear",
-        "x": 1010,
+        "x": 700,
         "y": 200,
         "wires": [
             []
@@ -378,7 +366,7 @@
         "styleRounded": true,
         "styleGlow": false,
         "className": "",
-        "x": 1000,
+        "x": 700,
         "y": 280,
         "wires": []
     },
@@ -438,7 +426,7 @@
         "height": 4,
         "className": "",
         "interpolation": "linear",
-        "x": 1010,
+        "x": 700,
         "y": 320,
         "wires": [
             []
@@ -496,7 +484,7 @@
         "styleRounded": true,
         "styleGlow": false,
         "className": "",
-        "x": 1000,
+        "x": 700,
         "y": 400,
         "wires": []
     },
@@ -556,7 +544,7 @@
         "height": 4,
         "className": "",
         "interpolation": "linear",
-        "x": 1010,
+        "x": 700,
         "y": 440,
         "wires": [
             []
@@ -567,15 +555,15 @@
         "type": "function",
         "z": "f6f2187d.f17ca8",
         "name": "Naar InfluxDB",
-        "func": "// Zet de meting om naar InfluxDB line protocol en schrijft ze weg via de\n// HTTP-API. Waarden die de controle als fout markeerde (geen getal) slaan\n// we niet op. Verbindingsgegevens komen uit de omgevingsvariabelen (.env).\nconst velden = [];\nfor (const [key, waarde] of Object.entries(msg.payload)) {\n    if (typeof waarde === 'number') {\n        velden.push(key + '=' + waarde);\n    }\n}\nif (velden.length === 0) {\n    return null;\n}\n\nconst org = encodeURIComponent(env.get('INFLUX_ORG'));\nconst bucket = encodeURIComponent(env.get('INFLUX_BUCKET'));\nconst tijd = Math.floor(Date.now() / 1000);\n\nmsg.method = 'POST';\nmsg.url = env.get('INFLUX_URL') + '/api/v2/write?org=' + org + '&bucket=' + bucket + '&precision=s';\nmsg.headers = {\n    'Authorization': 'Token ' + env.get('INFLUX_TOKEN'),\n    'Content-Type': 'text/plain; charset=utf-8'\n};\nmsg.payload = 'meting,ruimte=ruimte1 ' + velden.join(',') + ' ' + tijd;\nreturn msg;",
+        "func": "// Zet de geldige waarden om naar InfluxDB line protocol, bv.\n//   meting,ruimte=ruimte1 temperatuur=21.3,luchtvochtigheid=50.2,co2=612\n// InfluxDB geeft de meting zelf een tijdstip. De verbindingsgegevens komen\n// uit .env (via compose.yaml).\nconst velden = Object.entries(msg.payload).map(([naam, waarde]) => `${naam}=${waarde}`);\nconst org = encodeURIComponent(env.get('INFLUX_ORG'));\nconst bucket = encodeURIComponent(env.get('INFLUX_BUCKET'));\n\nmsg.url = `${env.get('INFLUX_URL')}/api/v2/write?org=${org}&bucket=${bucket}`;\nmsg.headers = {\n    'Authorization': 'Token ' + env.get('INFLUX_TOKEN'),\n    'Content-Type': 'text/plain; charset=utf-8'\n};\nmsg.payload = 'meting,ruimte=ruimte1 ' + velden.join(',');\nreturn msg;\n",
         "outputs": 1,
         "timeout": 0,
         "noerr": 0,
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 700,
-        "y": 480,
+        "x": 650,
+        "y": 520,
         "wires": [
             [
                 "http_influx"
@@ -587,7 +575,7 @@
         "type": "http request",
         "z": "f6f2187d.f17ca8",
         "name": "InfluxDB write",
-        "method": "use",
+        "method": "POST",
         "ret": "txt",
         "paytoqs": "ignore",
         "url": "",
@@ -598,8 +586,8 @@
         "authType": "",
         "senderr": false,
         "headers": [],
-        "x": 910,
-        "y": 480,
+        "x": 850,
+        "y": 520,
         "wires": [
             [
                 "fn_influx_status"
@@ -611,17 +599,15 @@
         "type": "function",
         "z": "f6f2187d.f17ca8",
         "name": "Controle opslag",
-        "func": "// InfluxDB antwoordt 204 als het wegschrijven gelukt is\nif (msg.statusCode === 204) {\n    node.status({ fill: 'green', shape: 'dot', text: 'opgeslagen ' + new Date().toLocaleTimeString('nl-BE') });\n    return null;\n}\nnode.status({ fill: 'red', shape: 'ring', text: 'fout ' + msg.statusCode });\nnode.warn('InfluxDB fout ' + msg.statusCode + ': ' + JSON.stringify(msg.payload));\nreturn null;",
-        "outputs": 1,
+        "func": "// InfluxDB antwoordt 204 als het wegschrijven gelukt is\nif (msg.statusCode === 204) {\n    node.status({ fill: 'green', shape: 'dot', text: 'opgeslagen ' + new Date().toLocaleTimeString('nl-BE') });\n} else {\n    node.status({ fill: 'red', shape: 'ring', text: 'fout ' + msg.statusCode });\n    node.warn(`InfluxDB fout ${msg.statusCode}: ${msg.payload}`);\n}\nreturn null;\n",
+        "outputs": 0,
         "timeout": 0,
         "noerr": 0,
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 1110,
-        "y": 480,
-        "wires": [
-            []
-        ]
+        "x": 1050,
+        "y": 520,
+        "wires": []
     }
 ]

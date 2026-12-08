@@ -1,10 +1,10 @@
 # Starten:      docker compose up -d
 #               (werkt meteen; de eerste start duurt ~1 min en vraagt internet)
-# Node-RED:     http://<ip>:1881   Dashboard: http://<ip>:1881/dashboard
-# InfluxDB:     http://<ip>:8086   (admin / pdp-wachtwoord)
+# Node-RED:     http://127.0.0.1:1881   Dashboard: http://127.0.0.1:1881/dashboard
+# InfluxDB:     http://127.0.0.1:8086   (admin / pdp-wachtwoord)
 #
-# Eigen wachtwoord/token? Kopieer .env.example naar .env en pas aan. Zonder
-# .env gelden de standaardwaarden hieronder.
+# Instellingen (login, token, poorten) staan in .env. Ontbreekt die, dan
+# gelden dezelfde standaardwaarden die hieronder staan.
 
 services:
   node-red:

@@ -1,6 +1,3 @@
-# Geheimen (zie .env.example)
-.env
-
 # Node-RED packages en lokale runtime-instellingen
 node-red-data/node_modules/
 node-red-data/.npm/

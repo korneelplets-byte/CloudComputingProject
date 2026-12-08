@@ -28,8 +28,8 @@ jobs:
     needs: checks
     runs-on: ubuntu-latest
     steps:
-      # Bewust geen .env en geen andere voorbereiding: enkel clonen en
-      # starten, net zoals de prof het doet.
+      # Geen andere voorbereiding: enkel clonen en starten, net zoals de
+      # prof het doet (.env zit in de repo).
       - uses: actions/checkout@v5
 
       - name: Stack starten

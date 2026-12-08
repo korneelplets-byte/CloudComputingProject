@@ -24,19 +24,19 @@ cd CloudComputingProject
 docker compose up
 ```
 
-Een `.env`-bestand of andere voorbereiding is niet nodig. Je kan `-d` toevoegen om de containers op de achtergrond te laten draaien.
+Er is geen andere voorbereiding nodig. De instellingen staan in [.env](.env), dat mee in de repo zit. Je kan `-d` toevoegen om de containers op de achtergrond te laten draaien.
 
 De eerste start duurt 1 à 2 minuten. Docker downloadt dan de images, en Node-RED installeert het dashboard. Daarvoor is een internetverbinding nodig.
 
 ## Openen
 
-Op dezelfde machine gebruik je `127.0.0.1` als `<ip>`. Vanaf een andere pc gebruik je het IP-adres van de machine waarop het draait.
+Open deze adressen in een browser op de machine waar het project draait.
 
 | Wat | Adres | Login |
 |---|---|---|
-| Dashboard | `http://<ip>:1881/dashboard` | – |
-| Node-RED (flows) | `http://<ip>:1881` | – |
-| InfluxDB | `http://<ip>:8086` | `admin` / `pdp-wachtwoord` |
+| Dashboard | http://127.0.0.1:1881/dashboard | – |
+| Node-RED (flows) | http://127.0.0.1:1881 | – |
+| InfluxDB | http://127.0.0.1:8086 | `admin` / `pdp-wachtwoord` |
 
 In InfluxDB staan de metingen onder **Data Explorer** → bucket `sensordata` → measurement `meting`.
 
@@ -68,12 +68,13 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) test bij e
 1. Of `compose.yaml`, `flows.json` en `sensor.py` geldig zijn.
 2. Of de volledige stack op een schone machine werkt. Daarbij wordt enkel gecloned en `docker compose up -d` uitgevoerd, net als hierboven. De workflow controleert dat het dashboard bereikbaar is en dat er metingen in InfluxDB staan.
 
-## Instellingen (optioneel)
+## Instellingen
 
-Wil je een eigen wachtwoord of token, of wil je de poorten enkel lokaal openzetten:
+De login van InfluxDB, het API-token en de poortinstelling staan in [.env](.env). Docker Compose leest dat bestand automatisch in.
 
-```bash
-cp .env.example .env    # en pas de waarden aan
-```
-
-De InfluxDB-instellingen gelden enkel bij de allereerste start, wanneer het volume nog leeg is.
+- De poorten zijn enkel bereikbaar op de machine zelf (`BIND_ADDRESS=127.0.0.1`). Haal die regel weg om het dashboard ook vanaf een andere pc te openen.
+- Een gewijzigd wachtwoord of token geldt pas na een nieuwe, lege InfluxDB:
+  ```bash
+  docker compose down -v
+  docker compose up
+  ```

@@ -25,9 +25,39 @@ jobs:
       - name: sensor.py compileren
         run: python3 -m py_compile sensor/sensor.py
 
+  publish:
+    name: Docker image builden en pushen
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Repo-naam omzetten naar kleine letters
+        id: repo
+        run: echo "name=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+
+      - name: Inloggen op GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker image builden en pushen
+        uses: docker/build-push-action@v6
+        with:
+          context: ./sensor
+          push: true
+          tags: ghcr.io/${{ steps.repo.outputs.name }}/sensor:latest
+
   integratie:
     name: Volledige stack testen (zoals de prof)
-    needs: checks
+    needs: publish
+    if: always() && needs.checks.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       # Geen andere voorbereiding: enkel clonen en starten, net zoals de
@@ -50,8 +80,6 @@ jobs:
           exit 1
 
       - name: Controleren dat metingen in InfluxDB komen
-        # De influx CLI in de container is bij de setup al ingesteld met
-        # org en token, dus geen geheimen nodig in de workflow.
         run: |
           for i in $(seq 1 12); do
             aantal=$(docker compose exec -T influxdb influx query --raw \
@@ -70,7 +98,6 @@ jobs:
         run: |
           set -a; . ./.env; set +a
           for i in $(seq 1 30); do
-            # Databron werkt en het dashboard is zonder login te openen
             if curl -sf -u "$ADMIN_USER:$ADMIN_PASSWORD" http://127.0.0.1:3000/api/datasources/uid/influxdb/health | grep -q '"status":"OK"' &&
                curl -sf -o /dev/null http://127.0.0.1:3000/api/dashboards/uid/sensor-ruimte1; then
               echo "Grafana OK"
@@ -82,8 +109,6 @@ jobs:
           exit 1
 
       - name: Controleren dat er een alarm-mail in Mailpit komt
-        # Ongeveer 1 op 7 metingen bevat een foute waarde, dus meestal is er
-        # binnen een minuut een mail. Ruime marge om toeval op te vangen.
         run: |
           for i in $(seq 1 60); do
             aantal=$(curl -s http://127.0.0.1:8025/api/v1/messages | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])')
@@ -105,32 +130,3 @@ jobs:
       - name: Opruimen
         if: always()
         run: docker compose down -v
-
-  publish:
-      name: Docker image builden en pushen
-      needs: integratie
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-      runs-on: ubuntu-latest
-      permissions:
-        contents: read
-        packages: write
-      steps:
-        - uses: actions/checkout@v5
-
-        - name: Repo-naam omzetten naar kleine letters
-          id: repo
-          run: echo "name=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
-
-        - name: Inloggen op GitHub Container Registry
-          uses: docker/login-action@v3
-          with:
-            registry: ghcr.io
-            username: ${{ github.actor }}
-            password: ${{ secrets.GITHUB_TOKEN }}
-
-        - name: Docker image builden en pushen
-          uses: docker/build-push-action@v6
-          with:
-            context: .
-            push: true
-            tags: ghcr.io/${{ steps.repo.outputs.name }}/sensor:latest

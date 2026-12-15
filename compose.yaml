@@ -13,21 +13,15 @@
 
 services:
   python-sensor:
-    image: python:3.12.16-slim
+    image: ghcr.io/korneelplets-byte/cloudcomputingproject/python-sensor:latest
     restart: unless-stopped
     depends_on:
       mosquitto:
         condition: service_healthy
-    working_dir: /app
     environment:
       MQTT_BROKER: mosquitto
       MQTT_TOPIC: sensors/ruimte1
       PYTHONUNBUFFERED: 1
-      PIP_ROOT_USER_ACTION: ignore
-      PIP_DISABLE_PIP_VERSION_CHECK: 1
-    volumes:
-      - ./sensor:/app:ro
-    command: sh -c "pip install -q --no-cache-dir -r requirements.txt && exec python sensor.py"
 
   mosquitto:
     # Vaste versie (2.1.4) via digest: daar bestaat geen aparte versietag voor
@@ -36,7 +30,7 @@ services:
     volumes:
       - ./mosquitto/config:/mosquitto/config
     healthcheck:
-      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "3"]
+      test: [ "CMD", "mosquitto_sub", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "3" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -68,7 +62,7 @@ services:
       - node_red_data:/data
       - ./node-red-data:/seed:ro
     healthcheck:
-      test: ["CMD", "node", "/healthcheck.js"]
+      test: [ "CMD", "node", "/healthcheck.js" ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -114,7 +108,7 @@ services:
       - influxdb_data:/var/lib/influxdb2
       - influxdb_config:/etc/influxdb2
     healthcheck:
-      test: ["CMD", "influx", "ping"]
+      test: [ "CMD", "influx", "ping" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -151,7 +145,7 @@ services:
       - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      test: [ "CMD", "wget", "-qO-", "http://localhost:3000/api/health" ]
       interval: 30s
       timeout: 5s
       retries: 3

@@ -13,8 +13,7 @@
 
 services:
   python-sensor:
-    image: ghcr.io/korneelplets-byte/cloudcomputingproject/python-sensor:latest
-    restart: unless-stopped
+    image: ghcr.io/korneelplets-byte/cloudcomputingproject/sensor:latest
     depends_on:
       mosquitto:
         condition: service_healthy

@@ -39,9 +39,9 @@ Open deze adressen in een browser op de machine waar het project draait.
 |---|---|---|
 | Dashboard (live) | http://127.0.0.1:1881/dashboard | – |
 | Node-RED (flows) | http://127.0.0.1:1881 | – |
-| Grafana (geschiedenis) | http://127.0.0.1:3000/d/sensor-ruimte1 | – (aanpassen: `admin` / `pdp-wachtwoord`) |
+| Grafana (geschiedenis) | http://127.0.0.1:3000/d/sensor-ruimte1 | – (aanpassen: `student` / `Student123`) |
 | Mailpit (alarm-mails) | http://127.0.0.1:8025 | – |
-| InfluxDB | http://127.0.0.1:8086 | `admin` / `pdp-wachtwoord` |
+| InfluxDB | http://127.0.0.1:8086 | `student` / `Student123` |
 
 In InfluxDB staan de metingen onder **Data Explorer** → bucket `sensordata` → measurement `meting`.
 
